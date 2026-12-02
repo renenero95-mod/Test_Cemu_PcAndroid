@@ -33,6 +33,27 @@ class PpcInterpreterTest {
         assertEquals(0x80610008.toInt(), A.lwz(3, 8, 1))
         assertEquals(0x90610008.toInt(), A.stw(3, 8, 1))
         assertEquals(0x2C030000, A.cmpwi(0, 3, 0))
+        // ISA 2 additions (well-known assembler output)
+        assertEquals(0x4E800420, A.bctr())
+        assertEquals(0x4E800421, A.bctrl())
+        assertEquals(0x7C630774, A.extsb(3, 3))
+        assertEquals(0x5463103A, A.slwi(3, 3, 2))
+        assertEquals(0x7C6321D6, A.mullw(3, 3, 4))
+        assertEquals(0x7C632278, A.xor(3, 3, 4))
+        assertEquals(0x7C6300D0, A.neg(3, 3))
+        assertEquals(0x7C630034, A.cntlzw(3, 3))
+        assertEquals(0x7C632030, A.slw(3, 3, 4))
+        assertEquals(0x7C632430, A.srw(3, 3, 4))
+        assertEquals(0x1C63000A, A.mulli(3, 3, 10))
+        assertEquals(0x706300FF, A.andiDot(3, 3, 0xFF))
+        assertEquals(0x68630001, A.xori(3, 3, 1))
+        assertEquals(0x64630001, A.oris(3, 3, 1))
+        assertEquals(0x88640000.toInt(), A.lbz(3, 0, 4))
+        assertEquals(0x98640000.toInt(), A.stb(3, 0, 4))
+        assertEquals(0xA0640000.toInt(), A.lhz(3, 0, 4))
+        assertEquals(0xB0640000.toInt(), A.sth(3, 0, 4))
+        assertEquals(0x7C64282E, A.lwzx(3, 4, 5))
+        assertEquals(0x7C64292E, A.stwx(3, 4, 5))
     }
 
     @Test fun decodeEncodeRoundTrip() {
@@ -47,6 +68,20 @@ class PpcInterpreterTest {
             A.beq(1, -12) to BranchCond(12, 6, -12, false), A.bdnz(-4) to BranchCond(16, 0, -4, false),
             A.blr() to BranchLr(20, 0, false), A.bclr(20, 0, true) to BranchLr(20, 0, true),
             A.mflr(5) to Mfspr(5, Spr.LR), A.mtctr(6) to Mtspr(Spr.CTR, 6), A.sc() to Sc,
+            A.mulli(3, 4, -2) to Mulli(3, 4, -2), A.andiDot(3, 4, 255) to LogImm(LogOp.AND, 3, 4, 255, true),
+            A.andisDot(3, 4, 1) to LogImm(LogOp.AND, 3, 4, 0x10000, true), A.xori(3, 4, 5) to LogImm(LogOp.XOR, 3, 4, 5, false),
+            A.xoris(3, 4, 5) to LogImm(LogOp.XOR, 3, 4, 0x50000, false), A.oris(3, 4, 0xFFFF) to LogImm(LogOp.OR, 3, 4, 0xFFFF0000L, false),
+            A.xor(1, 2, 3) to Alu(AluOp.XOR, 1, 2, 3, false), A.mullw(1, 2, 3, true) to Alu(AluOp.MULLW, 1, 2, 3, true),
+            A.mulld(1, 2, 3) to Alu(AluOp.MULLD, 1, 2, 3, false), A.neg(1, 2) to Unary(UnaryKind.NEG, 1, 2, false),
+            A.extsb(1, 2, true) to Unary(UnaryKind.EXTSB, 1, 2, true), A.extsh(1, 2) to Unary(UnaryKind.EXTSH, 1, 2, false),
+            A.cntlzw(1, 2) to Unary(UnaryKind.CNTLZW, 1, 2, false), A.slw(1, 2, 3) to ShiftW(true, 1, 2, 3, false),
+            A.srw(1, 2, 3, true) to ShiftW(false, 1, 2, 3, true), A.rlwinm(1, 2, 3, 4, 5, true) to Rlwinm(1, 2, 3, 4, 5, true),
+            A.lbz(1, -1, 2) to LoadD(1, 2, -1, 1, false), A.lhz(1, 2, 3) to LoadD(1, 3, 2, 2, false), A.lha(1, 2, 3) to LoadD(1, 3, 2, 2, true),
+            A.stb(1, 2, 3) to StoreD(1, 3, 2, 1), A.sth(1, 2, 3) to StoreD(1, 3, 2, 2),
+            A.lwzx(1, 2, 3) to LoadIdx(1, 2, 3, 4, false), A.lbzx(1, 2, 3) to LoadIdx(1, 2, 3, 1, false),
+            A.lhzx(1, 2, 3) to LoadIdx(1, 2, 3, 2, false), A.lhax(1, 2, 3) to LoadIdx(1, 2, 3, 2, true),
+            A.stwx(1, 2, 3) to StoreIdx(1, 2, 3, 4), A.stbx(1, 2, 3) to StoreIdx(1, 2, 3, 1), A.sthx(1, 2, 3) to StoreIdx(1, 2, 3, 2),
+            A.bctr() to BranchCtr(20, 0, false), A.bctrl() to BranchCtr(20, 0, true), A.bcctr(12, 2) to BranchCtr(12, 2, false),
         )
         for ((w, expected) in cases) assertEquals("0x${"%08x".format(w)}", expected, PpcDecoder.decode(w))
     }
@@ -57,12 +92,30 @@ class PpcInterpreterTest {
         assertTrue(why(A.add(1, 2, 3) or (1 shl 10)).contains("OE"))           // add. with OE
         assertTrue(why(A.b(8) or 2).contains("absolute"))                         // AA=1
         assertTrue(why(A.bc(12, 2, 8) or 2).contains("absolute"))
-        assertTrue(why(A.cmpwi(0, 1, 1) or (1 shl 21)).contains("64-bit"))        // L=1
+        assertTrue(why(A.cmpwi(0, 1, 1) or (1 shl 22)).contains("reserved"))      // reserved bit in compare-immediate
+        assertTrue(why(A.mulhw(1, 2, 3) or 1).contains("Rc=1"))
+        assertTrue(why(A.extsw(1, 2) or (3 shl 11)).contains("reserved"))
+        assertTrue(why(A.ldu(1, 8, 0)).contains("rA=0"))
+        assertTrue(why(A.ldu(2, 8, 2)).contains("rA=rD"))
+        assertTrue(why(A.stdu(1, 8, 0)).contains("rA=0"))
+        assertTrue(why(0xE8000003.toInt()).contains("opcode 58"))                  // ld-group reserved xo
+        assertTrue(why(0xF8000002.toInt()).contains("opcode 62"))                  // std-group reserved xo
         assertTrue(why(A.bc(0b11010, 0, 8)).contains("BO"))                       // reserved BO
-        assertTrue(why(A.mfspr(3, 1)).contains("SPR"))                            // XER
+        assertTrue(why(A.mfspr(3, 18)).contains("SPR"))                           // DSISR, not modelled
         assertTrue(why(0x44000022).contains("sc"))
-        assertTrue(why((19 shl 26) or (528 shl 1)).contains("opcode 19"))         // bcctr
-        assertTrue(why((31 shl 26) or (23 shl 1)).contains("opcode 31"))          // lwzx
+        assertTrue(why(A.bcctr(16, 0)).contains("CTR decrement"))                 // bcctr that would decrement CTR
+        assertTrue(why(A.divw(1, 2, 3) or 1).contains("Rc=1"))                    // divw.
+        assertTrue(why(A.divw(1, 2, 3) or (1 shl 10)).contains("OE"))             // divwo
+        assertTrue(why(A.lwzu(1, 4, 0)).contains("rA=0"))                         // update form with rA=0
+        assertTrue(why(A.lwzu(2, 4, 2)).contains("rA=rD"))                        // update load with rA=rD
+        assertTrue(why(A.stwu(1, 4, 0)).contains("rA=0"))
+        assertTrue(why(A.lwzux(2, 2, 3)).contains("rA=rD"))
+        assertTrue(why(A.addze(1, 2) or (3 shl 11)).contains("reserved"))         // addze with rB != 0
+        assertTrue(why(A.adde(1, 2, 3) or (1 shl 10)).contains("OE"))             // addeo
+        assertTrue(why((31 shl 26) or (1000 shl 1)).contains("opcode 31"))        // some unmodelled extended op
+        assertTrue(why(A.neg(1, 2) or (1 shl 10)).contains("OE"))                 // nego
+        assertTrue(why(A.neg(1, 2) or (3 shl 11)).contains("reserved"))           // neg with rB != 0
+        assertTrue(why(A.lwzx(1, 2, 3) or 1).contains("reserved"))                // lwzx with bit 31 set
     }
 
     // ---- instruction semantics ----

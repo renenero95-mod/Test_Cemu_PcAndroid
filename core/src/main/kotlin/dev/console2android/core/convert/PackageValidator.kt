@@ -1,5 +1,7 @@
 package dev.console2android.core.convert
 
+import dev.console2android.core.arm64.A64CodeGen
+import dev.console2android.core.arm64.NativeProgramIo
 import dev.console2android.core.diag.DiagnosticEvent
 import dev.console2android.core.diag.FailureDomain
 import dev.console2android.core.diag.Severity
@@ -7,6 +9,7 @@ import dev.console2android.core.ir.CondBranch
 import dev.console2android.core.ir.FallThrough
 import dev.console2android.core.ir.Jump
 import dev.console2android.core.ir.PpcTranslator
+import dev.console2android.core.ir.ReturnCtr
 import dev.console2android.core.ir.ReturnLr
 import dev.console2android.core.ir.Trap
 import dev.console2android.core.ir.isUnconditionalBo
@@ -31,6 +34,8 @@ class ValidationOutcome(
     val smokeSteps: Long?,
     val fallbackSteps: Long?,
     val events: List<DiagnosticEvent>,
+    /** Guest steps the generated ARM64 code executed in the validation run (null = no native code / not run). */
+    val nativeSteps: Long? = null,
 ) {
     /** Values stored in the package's `status.properties` (machine-derived only; never a user annotation). */
     fun toStatusMap(nowEpochMs: Long): Map<String, String> = linkedMapOf(
@@ -39,6 +44,7 @@ class ValidationOutcome(
         "fallbackSteps" to (fallbackSteps?.toString() ?: "n/a"), "runtime" to ToolVersions.RUNTIME,
         // The status describes what the implemented checks exercised, never game compatibility.
         "scope" to "synthetic-fixture-checks",
+        "nativeSteps" to (nativeSteps?.toString() ?: "n/a"),
         "failedChecks" to checks.filter { it.result == CheckResult.FAIL }.joinToString(",") { it.id },
     )
 }
@@ -90,9 +96,12 @@ object PackageValidator {
         val ok = loaded as? PackageRuntime.LoadResult.Ok
         add("ir-loadable", true, if (ok != null) CheckResult.PASS else CheckResult.FAIL,
             if (ok != null) "Program parses and matches its code section." else ((loaded as? PackageRuntime.LoadResult.Failed)?.reason ?: "not loadable because the artifacts are corrupt"))
-        add("target-architecture", false, CheckResult.NOT_APPLICABLE, "C2A-IR is architecture independent (no native ARM64 code is produced yet).")
+        val hasNative = pkg.hasNative
+        add("target-architecture", false, if (hasNative) CheckResult.PASS else CheckResult.WARN,
+            if (hasNative) "Package carries generated ARM64 (AArch64) code for the steps it can compile (${m["nativeSteps"]} guest steps native); the rest runs in the interpreter fallback."
+            else "Package has no native ARM64 code; it runs in the IR runtime only.")
 
-        var smokeSteps: Long? = null; var fallback: Long? = null; var unsupported = 0
+        var smokeSteps: Long? = null; var fallback: Long? = null; var unsupported = 0; var nativeRunSteps: Long? = null
         if (ok != null) {
             val prog = ok.loaded.program
             // 4. reproducibility
@@ -109,6 +118,7 @@ object PackageValidator {
                 is Jump -> target(t.target)
                 is CondBranch -> { target(t.target); if (t.link != null || !isUnconditionalBo(t.bo)) target(t.fallthrough) }
                 is ReturnLr -> if (t.link != null || !isUnconditionalBo(t.bo)) target(t.fallthrough)
+                is ReturnCtr -> if (t.link != null || !isUnconditionalBo(t.bo)) target(t.fallthrough)
                 is FallThrough -> target(t.target)
                 is Trap -> unsupported++
             }
@@ -136,6 +146,37 @@ object PackageValidator {
             })
         }
 
+        // 5b. imports of PE images (stubs bound by the loader; unresolved ones stop execution when called)
+        if (ok != null && ok.loaded.image.kind == ImageKind.PE) {
+            val un = ok.loaded.image.imports.filter { !it.resolved }
+            val total = ok.loaded.image.imports.size
+            add("imports", false, if (un.isEmpty()) CheckResult.PASS else CheckResult.WARN,
+                if (total == 0) "The image has no import directory."
+                else if (un.isEmpty()) "All $total import(s) resolve to implemented host services."
+                else "${un.size} of $total import(s) are not implemented (${un.take(8).joinToString { it.label() }}${if (un.size > 8) ", ..." else ""}): calling one stops execution with an unsupported host call; the game cannot run past that point.")
+        }
+
+        // 6b. generated ARM64 code: reproducible from the program, structurally sound and equivalent to the reference interpreter
+        if (ok != null && hasNative) {
+            val np = ok.loaded.native
+            add("native-loadable", true, if (np != null) CheckResult.PASS else CheckResult.FAIL,
+                if (np != null) "Native index parses and every segment lies inside the code blob." else "Native index is missing or inconsistent.")
+            if (np != null) {
+                val regenerated = A64CodeGen(ok.loaded.image.addr32).compile(ok.loaded.program)
+                val sameCode = regenerated.code.contentEquals(np.code) && NativeProgramIo.writeIndex(regenerated) == NativeProgramIo.writeIndex(np)
+                add("native-reproducible", true, if (sameCode) CheckResult.PASS else CheckResult.FAIL,
+                    "Re-generating the ARM64 code from the packaged program (address mode of the image: ${if (ok.loaded.image.addr32) "32-bit" else "64-bit"}) must give identical code and index (generator ${m["nativeCodegen"]}).", m["nativeCodeSha256"])
+                val ref = PackageRuntime.runReference(ok.loaded, maxSmokeSteps)
+                val nat = PackageRuntime.runNative(ok.loaded, maxSmokeSteps)!!
+                nativeRunSteps = nat.nativeSteps
+                val agree = ref == nat.run
+                add("native-differential", true, if (agree) CheckResult.PASS else CheckResult.FAIL,
+                    if (agree) "Reference interpreter and the generated ARM64 code agree (registers, memory, output, exit code); ${nat.nativeSteps} of ${nat.run.steps} steps ran as native code, ${nat.fallbackSteps} via interpreter fallback. " +
+                        "Executed in the JVM AArch64 simulator, not on ARM64 hardware."
+                    else "Reference interpreter and the generated ARM64 code DIFFER (stop ${ref.stop} vs ${nat.run.stop}).")
+            }
+        }
+
         // 7. user-supplied XEX reference identifiers (metadata comparison, non-mandatory)
         reference?.comparison?.let { c -> checks += XexReferenceCheck.fcvChecks(c) }
 
@@ -146,6 +187,6 @@ object PackageValidator {
             criticalIssues = unsupported, unverifiedOrApproximatePaths = unsupported,
             coverageDocumented = true, automatedSmokePassed = smokePassed,
         ))
-        return ValidationOutcome(checks, overall, status, unsupported, smokeSteps, fallback, events)
+        return ValidationOutcome(checks, overall, status, unsupported, smokeSteps, fallback, events, nativeRunSteps)
     }
 }

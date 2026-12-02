@@ -88,6 +88,23 @@ class JobStore(private val root: File) {
         return File(root, "work/$id").also { it.mkdirs() }
     }
 
+    /** Bytes used by all per-job work directories. */
+    fun workBytes(): Long = dirBytes(File(root, "work"))
+
+    /**
+     * Deletes the work directories (stage outputs, reports) of jobs that reached a terminal state. Job records, running or
+     * paused jobs and their checkpoints are kept. Returns the number of bytes freed.
+     */
+    fun clearFinishedWork(): Long {
+        var freed = 0L
+        for (j in list()) {
+            if (!j.state.isTerminal) continue
+            val d = File(root, "work/${j.id}")
+            if (d.isDirectory) { freed += dirBytes(d); d.deleteRecursively() }
+        }
+        return freed
+    }
+
     fun delete(id: String): Boolean {
         if (!ID.matches(id)) return false
         File(root, "work/$id").deleteRecursively()
@@ -127,4 +144,18 @@ class JobStore(private val root: File) {
     }
 
     private companion object { val ID = Regex("^[A-Za-z0-9-]{1,64}$") }
+}
+
+/** Total size of regular files below [dir] (0 when it does not exist). Symbolic links are not followed. */
+internal fun dirBytes(dir: File): Long {
+    if (!dir.isDirectory) return 0L
+    var total = 0L
+    val stack = ArrayDeque<File>(); stack.addLast(dir)
+    while (stack.isNotEmpty()) {
+        for (f in stack.removeLast().listFiles() ?: emptyArray()) {
+            if (java.nio.file.Files.isSymbolicLink(f.toPath())) continue
+            if (f.isDirectory) stack.addLast(f) else total += f.length()
+        }
+    }
+    return total
 }

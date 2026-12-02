@@ -65,7 +65,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@v3
       - name: Install SDK packages
         run: |
           set +o pipefail
@@ -95,7 +95,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@v3
       - name: Install SDK packages
         run: |
           set +o pipefail
@@ -128,5 +128,56 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Console2Android-debug-apk
+          path: dist/
+          if-no-files-found: error
+
+  native-host-test:
+    name: Native runtime host test (C++ memory model, ASan/UBSan)
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Iapp/src/main/cpp tools/native_host_test.cpp app/src/main/cpp/c2a_runtime.cpp -o /tmp/c2a_host_test
+          /tmp/c2a_host_test
+
+  build-apk-native:
+    name: Build debug APK with native runtime (non-blocking until first green run)
+    needs: core-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK packages (incl. NDK and CMake)
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;34.0.0" "cmake;3.22.1" "ndk;26.1.10909125" >/dev/null
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: Assemble debug with -Pc2a.native=true
+        run: gradle :app:assembleDebug -Pc2a.native=true -Pc2a.ndk=26.1.10909125 --no-daemon --stacktrace
+      - name: Check that the native library is in the APK
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          unzip -l "$APK" | grep "lib/arm64-v8a/libc2a_native.so"
+          mkdir -p dist
+          cp "$APK" dist/Console2Android-native-debug.apk
+          echo "apk_sha256: $(sha256sum dist/Console2Android-native-debug.apk | cut -d' ' -f1)" | tee dist/BUILD_INFO_NATIVE.txt
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Console2Android-native-debug-apk
           path: dist/
           if-no-files-found: error

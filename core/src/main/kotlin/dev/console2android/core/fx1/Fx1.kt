@@ -63,11 +63,11 @@ object Fx1 {
     }
 
     /** Fresh memory (copies of the sections, so repeated runs never see earlier writes). */
-    fun newMemory(img: Fx1Image): GuestMemory = GuestMemory(buildList {
+    fun newMemory(img: Fx1Image, addr32: Boolean = false): GuestMemory = GuestMemory(buildList {
         add(GuestRegion(CODE_BASE, img.code.copyOf(), writable = false, executable = true))
         if (img.data.isNotEmpty()) add(GuestRegion(DATA_BASE, img.data.copyOf(), writable = true, executable = false))
         add(GuestRegion(STACK_TOP - STACK_SIZE, ByteArray(STACK_SIZE), writable = true, executable = false))
-    })
+    }, addr32)
 
     fun initialState(img: Fx1Image): PpcState = PpcState().also {
         it.pc = CODE_BASE + img.entryOffset

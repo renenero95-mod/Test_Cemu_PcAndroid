@@ -1,6 +1,8 @@
 package dev.console2android.core.library
 
 import dev.console2android.core.fx1.Fx1
+import dev.console2android.core.pe.PeParser
+import dev.console2android.core.pe.PeResult
 import dev.console2android.core.xex.SourceAnalyzer
 import dev.console2android.core.xex.XexHeaderProbe
 import dev.console2android.core.xex.XexProbeResult
@@ -20,7 +22,9 @@ import java.util.UUID
 
 /** Coarse format detected from the file magic only. */
 enum class SourceKind {
-    XEX2, XEX1, /** The project's own synthetic fixture container (not an Xbox 360 format). */ C2AFX1, UNKNOWN;
+    XEX2, XEX1, /** The project's own synthetic fixture container (not an Xbox 360 format). */ C2AFX1,
+    /** A PE32 file (MZ + PE headers) found in the first 64 KiB; whether it is convertible is decided by the pipeline (PowerPC, big-endian, plain sections). */ PE,
+    UNKNOWN;
 
     companion object {
         fun of(p: XexProbeResult): SourceKind = when (p) {
@@ -89,6 +93,8 @@ class SourceLibrary(
         displayName: String?,
         maxBytes: Long = Long.MAX_VALUE,
         cancelled: () -> Boolean = { false },
+        /** Called with the number of bytes copied so far, at most about once per MiB. */
+        onProgress: (Long) -> Unit = {},
     ): ImportResult {
         if (tmpDir.usableSpace < minFreeBytes) return ImportResult.Failed(ImportError.INSUFFICIENT_SPACE)
         val tmp = File(tmpDir, UUID.randomUUID().toString() + ".part")
@@ -104,6 +110,7 @@ class SourceLibrary(
                     val n = input.read(buf)
                     if (n < 0) break
                     total += n
+                    if (total / (1024 * 1024) != (total - n) / (1024 * 1024)) onProgress(total)
                     if (total > maxBytes) return ImportResult.Failed(ImportError.TOO_LARGE)
                     sinceSpaceCheck += n
                     if (sinceSpaceCheck >= 8L * 1024 * 1024) {
@@ -123,10 +130,13 @@ class SourceLibrary(
             val probe = XexHeaderProbe.probe(prefix.toByteArray(), total)
             val head = prefix.toByteArray()
             val isFx1 = head.size >= Fx1.MAGIC.size && head.copyOfRange(0, Fx1.MAGIC.size).contentEquals(Fx1.MAGIC)
+            val pe = if (!isFx1 && probe == XexProbeResult.NotXex) (PeParser.parse(head) as? PeResult.Success)?.image else null
             val entry = LibraryEntry(
                 sha, sanitizeDisplayName(displayName), total, clock(),
-                if (isFx1) SourceKind.C2AFX1 else SourceKind.of(probe),
-                if (isFx1) "C2A-FX1 synthetic fixture (convertible; not an Xbox 360 executable)." else probe.describe(),
+                if (isFx1) SourceKind.C2AFX1 else if (pe != null) SourceKind.PE else SourceKind.of(probe),
+                if (isFx1) "C2A-FX1 synthetic fixture (convertible; not an Xbox 360 executable)."
+                else if (pe != null) "PE32 image: ${pe.machineName()}, ${pe.sections.size} sections, image base 0x${pe.imageBase.toString(16)} (convertible only if PowerPC big-endian with plain sections; nothing is decrypted)."
+                else probe.describe(),
             )
 
             val dest = File(sourcesDir, "$sha.bin")

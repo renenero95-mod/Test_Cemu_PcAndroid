@@ -1,19 +1,31 @@
-# CHECK — Session 4
+# CHECK — Sessioni 10–12 (0.21.0-quota)
 
-## Modifiche
-- `:core`: PowerPC subset (decoder, interpreter, assembler), contenitore sintetico C2A-FX1 + sample, C2A-IR (traduttore AOT, esecutore con fallback interprete contato, testo canonico), pacchetti content-addressed + cache, `PackageValidator` (FCV), `JobRunner` a checkpoint riprendibile (6 stage).
-- App: "Add sample", job Run/Pause/Resume/Cancel/Report, lista "Converted" con Run. Versione 0.4.0.
-- Sorgenti XEX: restano importabili/analizzabili; la conversione è rifiutata con `FORMAT-UNSUPPORTED` (non implementata, nessuna protezione aggirata).
-- Bug corretto (trovato dai test): il traduttore considerava raggiungibile la parola dopo `blr` incondizionato.
-- Doc: `docs/FX1_PIPELINE.md`; preflight esteso. Funzionalità esistenti: nessuna rimossa.
+## Cosa è cambiato
+- Sorgenti **PE32 PowerPC** e **XEX2 con payload in chiaro** entrano nella pipeline completa (validazione → caricamento → estrazione → traduzione IR → ARM64 a 32 bit → pacchetto → validatore finale).
+- Nuovo `GuestImage` (FX1/PE), `SourceImages`, `SourceKind.PE`; pacchetto `c2a-cgp/3` (`imageKind`, `addr32`, `image-pe.bin` legato per hash). Pacchetti vecchi restano validi (FX1).
+- Viene tradotta la sezione eseguibile che contiene l'entry; le chiamate verso altre sezioni sono "target esterni" eseguiti dal fallback interprete (STRICT li rifiuta, BALANCED li accetta).
+- App: "Create job" abilitato per FX1, PE e XEX2 (XEX2 non convertibile → FAILED con motivo esatto). Versione 0.19.0-pe (code 19).
+- Doc: `docs/PE_PIPELINE.md`.
 
-## Controlli eseguiti
-- `:core`: 142 test JUnit **PASS** (1 saltato: root ignora i permessi). Test differenziali interprete vs IR, mutation spot-check del runner.
-- `:app`: typecheck contro stub API **PASS**.
-- `update_manifest.py` + `preflight.py` **PASS**; ZIP riestratto e ritestato.
+## Sessione 12 — quota pacchetti convertiti
+- `PackageStore`: `markUsed`, `lastUsed`, `sizeOf`, `enforceQuota(maxBytes, keep)`: elimina i meno usati di recente (parità: più grande, poi id), mai quelli in `keep`; il marcatore `last-used` è fuori dai file legati a hash (integrità invariata).
+- App: quota 2 GiB applicata dopo ogni job (il pacchetto appena creato non viene mai tolto), uso registrato a ogni Run/riuso, Settings mostra la quota. I sorgenti in libreria non vengono mai eliminati.
+- 364 test OK (3 nuovi). **Non verificato:** comportamento nell'app su dispositivo (solo typecheck); quota non configurabile dall'utente.
 
-## Non verificato / incompleto
-- Build Gradle/APK e API Compose/AndroidX reali: **non eseguiti** (no rete/SDK) → il primo run CI è la verifica.
-- Nessuna conversione di giochi Xbox 360 reali: solo fixture sintetica C2A-FX1. Niente loader XEX, kernel/API, grafica, audio, input, ARM64 nativo, misure di performance.
-- Lo status del validatore vale per la fixture (`scope=synthetic-fixture-checks`), non è un claim di compatibilità.
-- D4 (significato di XEX1/XEX2) ancora aperta: identificatori opachi. GitHub Actions non fissate a SHA.
+## Sessione 11 — strato import PE
+- Directory import PE standard (per nome/ordinale) → stub `li r0,N; sc; blr` a 0x7F000000, IAT riscritta (big-endian). Risolti solo i servizi del progetto `c2a_host` (`print_int`, `exit`); gli altri import sono **non risolti**: elencati per nome (evento `PE-IMPORTS`, manifest `importsUnresolved`, check FCV `imports` = WARN) e fermano l'esecuzione con numero di host call. Directory malformate rifiutate.
+- Bug trovato dai test: l'IAT va scritta big-endian anche per PE con header little-endian.
+- Mappa memoria `C2AIMG2` con lista import (legata a hash). 361 test OK (8 nuovi: esecuzione stub, import non risolto, ordinali, directory malformate, pipeline, manomissione).
+- **Non** è un modello import Xbox 360: nessuna esportazione kernel; tabelle import XEX2 non parsate.
+
+## Verifiche eseguite
+- (Sessione 10) 353 test `:core` OK (13 nuovi in `PePipelineTest`: PE end-to-end su interprete/IR/ARM64-sim, XEX2 in chiaro, XEX cifrato/compresso rifiutati, PE x86 rifiutato, MZ senza PE = UNKNOWN, chiamata cross-sezione, cache/determinismo, manomissione immagine, manifest falso, blob rigoroso, FX1 invariato).
+- Mutazione: codegen PE con modalità indirizzi sbagliata → 5 test falliscono (`FCV-NATIVE-REPRODUCIBLE`). Ripristinato e confrontato con cmp.
+- Typecheck app contro stub OK; preflight e manifest rigenerati.
+
+## NON verificato / limiti
+- Nessun kernel/librerie Xbox 360 (`PE-NO-KERNEL`): import diversi da `c2a_host` fermano l'esecuzione. Layout import XEX2 non trovato in fonti pubbliche, non inventato.
+- Nessuna rilocazione; solo base preferita. Immagini reali di console non verificate (solo fixture sintetiche); l'ipotesi "payload XEX = PE in memory layout" non è confermata.
+- Nessuna decifratura/decompressione (mai implementata).
+- ARM64 generato mai eseguito su hardware; build NDK/JNI e CI `build-apk-native` mai eseguiti da me.
+- Significato di XEX1/XEX2 nel testo del progetto (D4) ancora aperto.

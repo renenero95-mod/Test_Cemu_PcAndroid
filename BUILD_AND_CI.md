@@ -70,6 +70,11 @@ CI should produce a debug-signed APK by default. Release signing must use GitHub
 
 `.github/workflows/android-ci.yml` is a starter skeleton and intentionally does not claim to build the app until the Android project and pinned toolchain exist. The AI must update it to match the actual Gradle project, pin actions, and test it on a clean checkout.
 
+### Native runtime jobs (Session 9)
+* `native-host-test`: compiles `app/src/main/cpp/c2a_runtime.cpp` with `tools/native_host_test.cpp` (g++, ASan/UBSan) and runs it; no Android toolchain needed.
+* `build-apk-native` (non-blocking): installs `cmake;3.22.1` and NDK 26.1.10909125, builds the APK with `-Pc2a.native=true -Pc2a.ndk=...` and checks that `lib/arm64-v8a/libc2a_native.so` is inside. The standard `build-apk` job is unchanged and does not build native code.
+* If `build-apk-native` fails, send its log; the default APK is unaffected.
+
 ## 7. Local preflight checklist
 
 Before a full build:

@@ -48,6 +48,7 @@ XEX is a supported static-analysis target, not an instruction to execute a game.
 - [`docs/RECOVERY_CACHE_RUNTIME.md`](docs/RECOVERY_CACHE_RUNTIME.md) — recovery, interpreter/JIT, and cache requirements.
 - [`docs/GRAPHICS_INPUT_UI.md`](docs/GRAPHICS_INPUT_UI.md) — graphics profiles, touch controls, FPS overlay, and app UX.
 - [`docs/XEX_IDENTIFIERS.md`](docs/XEX_IDENTIFIERS.md) — XEX1/XEX2 identifier import, static source analysis, limits.
+- [`docs/XISO.md`](docs/XISO.md) — read-only Xbox disc image inspection and plain-copy extraction of files into the library.
 - [`docs/FX1_PIPELINE.md`](docs/FX1_PIPELINE.md) — proof-of-concept conversion pipeline (synthetic C2A-FX1 fixture), validator, limits.
 - [`docs/LEGAL_AND_DEPENDENCIES.md`](docs/LEGAL_AND_DEPENDENCIES.md) — licensing and dependency policy.
 - [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml) — starter CI workflow; it must be adapted to the actual project and pinned dependencies before release.

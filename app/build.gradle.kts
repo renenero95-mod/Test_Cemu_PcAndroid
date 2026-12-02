@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Optional native runtime (libc2a_native.so, app/src/main/cpp): off by default so the standard APK build cannot be affected. Enable with -Pc2a.native=true
+// (needs the SDK packages cmake;3.22.1 and an NDK; pass -Pc2a.ndk=<version> to pin one). See docs/NATIVE_BACKEND.md.
+val c2aNative = providers.gradleProperty("c2a.native").orNull == "true"
+
 android {
     namespace = "dev.console2android.app"
     compileSdk = 35
@@ -12,9 +16,9 @@ android {
         applicationId = "dev.console2android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0-fx1-pipeline"
-        // Primary target ABI. No native code yet (Phase 1 shell); the filter becomes meaningful with the first .so.
+        versionCode = 21
+        versionName = "0.21.0-quota"
+        // Primary target ABI. The APK has no .so yet: generated ARM64 code is only run in a JVM simulator (docs/NATIVE_BACKEND.md); the filter becomes meaningful with the first .so.
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -29,6 +33,16 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     buildFeatures { compose = true }
+
+    if (c2aNative) {
+        providers.gradleProperty("c2a.ndk").orNull?.let { ndkVersion = it }
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

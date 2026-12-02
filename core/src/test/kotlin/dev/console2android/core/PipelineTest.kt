@@ -67,7 +67,7 @@ class PipelineTest {
     private fun codes(o: PipelineOutcome) = o.events.map { it.event.code }
 
     /** Program with an instruction outside the documented subset on a reachable path (after one valid instruction). */
-    private fun unsupportedFixture() = Fx1.build(0, A.assemble(A.li(3, 7), 0xFC000000.toInt(), A.li(0, 2), A.sc()))
+    private fun unsupportedFixture() = Fx1.build(0, A.assemble(A.li(3, 7), 0xFC000034.toInt(), A.li(0, 2), A.sc()))
 
     @Test fun happyPathReachesReadyAndPackageRuns() {
         val e = import(Fx1Samples.sumAndDouble(), Fx1Samples.SUM_AND_DOUBLE_NAME)
@@ -94,6 +94,18 @@ class PipelineTest {
         val dir = store.workDir(o.job.id)
         assertTrue(File(dir, "report.txt").readText().contains("sha256"))
         assertTrue(File(dir, "report.json").isFile)
+    }
+
+    @Test fun checksumSampleUsesTheIsa2InstructionsEndToEnd() {
+        val e = import(Fx1Samples.checksum(), Fx1Samples.CHECKSUM_NAME)
+        val o = runner().run(job(e))
+        assertEquals(codes(o).toString(), JobState.READY, o.job.state)
+        val pkg = checkNotNull(packages.get(checkNotNull(o.packageId)))
+        val r = PackageRuntime.run((PackageRuntime.load(pkg) as PackageRuntime.LoadResult.Ok).loaded)
+        assertEquals(StopKind.EXIT, r.run.stop)
+        assertEquals(Fx1Samples.CHECKSUM_OUTPUT, r.run.output)
+        assertEquals(0L, r.fallbackSteps)
+        assertEquals(0, checkNotNull(o.validation).unsupportedInstructions)
     }
 
     @Test fun identicalSourceAndModeIsACacheHit() {
@@ -196,6 +208,21 @@ class PipelineTest {
         assertNotNull(library.get(e.sha256))
     }
 
+    @Test fun xexRejectionNamesThePayloadState() {
+        fun be(v: Long) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
+        fun xex(enc: Int, comp: Int): ByteArray {
+            val out = ByteArray(0x400)
+            ("XEX2".toByteArray() + be(1) + be(0x200) + be(0) + be(0x300) + be(1) + be(0x3FF) + be(0x100)).copyInto(out)
+            (be(8) + byteArrayOf((enc ushr 8).toByte(), enc.toByte(), (comp ushr 8).toByte(), comp.toByte())).copyInto(out, 0x100)
+            return out
+        }
+        fun msg(b: ByteArray) = runner().run(job(import(b, "g.xex"))).events.single { it.event.code == "FORMAT-UNSUPPORTED" }.event.message
+        val enc = msg(xex(1, 2))
+        assertTrue(enc.contains("encrypted") && enc.contains("will not be added"))
+        assertTrue(msg(xex(0, 2)).contains("compressed"))
+        assertTrue(msg(xex(0, 0)).contains("not encrypted or compressed"))
+    }
+
     @Test fun malformedFx1FailsWithStructuredEvents() {
         val truncated = Fx1.MAGIC + byteArrayOf(0, 0, 0, 0)
         val o = runner().run(job(import(truncated)))
@@ -259,6 +286,33 @@ class PipelineTest {
         assertTrue(store.delete(o.job.id))
         assertFalse(dir.exists()); assertNull(store.load(o.job.id))
         assertNotNull(packages.get(checkNotNull(o.packageId)))
+    }
+
+    @Test fun importReportsProgressPerMebibyte() {
+        val seen = ArrayList<Long>()
+        val big = Fx1Samples.sumAndDouble().copyOf(3 * 1024 * 1024 + 5) // trailing zero bytes are not a valid FX1 size, but import does not care
+        library.importSource(ByteArrayInputStream(big), "big.bin", onProgress = { seen += it })
+        assertEquals(3, seen.size); assertTrue(seen.zipWithNext().all { (a, b) -> a < b })
+        assertTrue(seen.last() <= big.size)
+    }
+
+    @Test fun storageAccountingAndCleanup() {
+        val e = import(Fx1Samples.sumAndDouble())
+        val done = runner().run(job(e))
+        var calls = 0
+        val paused = runner().run(job(e, ConversionMode.BALANCED), pauseRequested = { ++calls == 3 })
+        assertEquals(JobState.PAUSED, paused.job.state)
+        assertTrue(packages.totalBytes() > 0); assertTrue(store.workBytes() > 0)
+        val freed = store.clearFinishedWork()
+        assertTrue(freed > 0)
+        assertFalse(File(root, "work/${done.job.id}").exists())        // finished job: files gone
+        assertTrue(File(root, "work/${paused.job.id}").isDirectory)    // paused job keeps its checkpoint files
+        assertNotNull(store.load(done.job.id))                         // records are kept
+        // the paused job still resumes to READY
+        assertEquals(JobState.READY, runner().run(checkNotNull(store.load(paused.job.id))).job.state)
+        assertEquals(2, packages.clear()); assertEquals(0L, packages.totalBytes()); assertTrue(packages.list().isEmpty())
+        // after clearing the cache an identical job rebuilds it
+        assertEquals(JobState.READY, runner().run(job(e)).job.state); assertEquals(1, packages.list().size)
     }
 
     @Test fun sampleFixtureMatchesItsDocumentedOutputOnBothEngines() {

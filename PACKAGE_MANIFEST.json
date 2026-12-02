@@ -30,13 +30,13 @@
     },
     {
       "path": "BUILD_AND_CI.md",
-      "size_bytes": 2654,
-      "sha256": "6094eb6b27ede3189f0fc378fc1eb65f395fb2db4999f9c1b98222156454bbf9"
+      "size_bytes": 3199,
+      "sha256": "2bf4c1f78b33c34bd22c649ca2b90d2e5d86f23610a634b7cb6fe7f67212b4fa"
     },
     {
       "path": "CHECK.md",
-      "size_bytes": 1617,
-      "sha256": "ab4cfa132c77d405a2ee4f8afbe342be8dd3e0cb9e866bbcd646a4816af11735"
+      "size_bytes": 3413,
+      "sha256": "81a66b2bcdf5c126720dc9af6db44ce0e6869204549671d157159a3200f8c085"
     },
     {
       "path": "CONSOLE2ANDROID_MASTER_PLAN.md",
@@ -50,13 +50,13 @@
     },
     {
       "path": "PROJECT_PROGRESS.md",
-      "size_bytes": 7479,
-      "sha256": "0b4f64b17a93ef8a6b1f12a7dc2fb57f1a3ff517e356d1f002c795a9c58997cc"
+      "size_bytes": 19415,
+      "sha256": "7451dbf828c9aca54fcd356e81ec1d1c26a84416e3b5f8160fbff55a27b93870"
     },
     {
       "path": "README.md",
-      "size_bytes": 5555,
-      "sha256": "c367c93a58005b8e3d5ed909cbe70ae4bc40e6442481582ebeaf8998fffb9f28"
+      "size_bytes": 5682,
+      "sha256": "076625edd656a78de17d7a4f79380d3fbe5228e5009b5d7d866e3b54e770fcd0"
     },
     {
       "path": "TESTING_AND_VALIDATION.md",
@@ -90,13 +90,13 @@
     },
     {
       "path": ".github/workflows/android-ci.yml",
-      "size_bytes": 4229,
-      "sha256": "dc0c2b5ac9f9a6fd165239a4fcdb9792c4e5d3ce157f1ac8d280c769536037c9"
+      "size_bytes": 6272,
+      "sha256": "56b562e990db0d2885c2346e43386f09a062a0adf8b288fce1e5f9c3fc89e2f4"
     },
     {
       "path": "app/build.gradle.kts",
-      "size_bytes": 1230,
-      "sha256": "c48a8f05f8ef5dc18385ca7c58ae2bf618db7a3b0a0c57503c4bffce2f183256"
+      "size_bytes": 1910,
+      "sha256": "3edef555dfc1f35f8046ec0b39e329a86c9bdd5c9d190044ff4438b87c4324dd"
     },
     {
       "path": "app/src/main/AndroidManifest.xml",
@@ -104,9 +104,34 @@
       "sha256": "88a6c04118dfdcb39c0834c20175d6e15ce6e063504bef8401e36327d1bf1291"
     },
     {
+      "path": "app/src/main/cpp/CMakeLists.txt",
+      "size_bytes": 268,
+      "sha256": "95fa8208b3dc6a1d286653f11f469021abd81c562634a6dc2707cdb4c14d2ddb"
+    },
+    {
+      "path": "app/src/main/cpp/c2a_jni.cpp",
+      "size_bytes": 3155,
+      "sha256": "235218a4ebffdd9d19aa074bc9a4da9746351e5098c0371144b66a69fb75cefc"
+    },
+    {
+      "path": "app/src/main/cpp/c2a_runtime.cpp",
+      "size_bytes": 4522,
+      "sha256": "575eb9b3220f5dd52f5d83244dd8042d4b7e3712ca7b0aba83972b24b5ed0488"
+    },
+    {
+      "path": "app/src/main/cpp/c2a_runtime.h",
+      "size_bytes": 2733,
+      "sha256": "f52b7f0e5a0f1f8d4734c5f560482e23dd499d18b00dcc830463c3048883a90d"
+    },
+    {
       "path": "app/src/main/kotlin/dev/console2android/app/MainActivity.kt",
-      "size_bytes": 30517,
-      "sha256": "b048da0dcb58d30c1b7260e86da7aef27a7272286d4686c2779e85651b5ed6b6"
+      "size_bytes": 46449,
+      "sha256": "f57d9da25f6b37fa62cc6f940f667f6b163c547926d90dac6ed129a72f541578"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/console2android/app/NativeBridge.kt",
+      "size_bytes": 3297,
+      "sha256": "e91297876ac62089b597c9c6aec5ad355060460c4d0fae74c4f598b16db574f8"
     },
     {
       "path": "app/src/main/kotlin/dev/console2android/app/XexIdentifierStore.kt",
@@ -129,24 +154,69 @@
       "sha256": "5004b5fb5c089250ed77bec881c06cdf654acefb587f98dbddb1ce99773520e0"
     },
     {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/A64.kt",
+      "size_bytes": 14199,
+      "sha256": "61d07f54f272bb634ade30cf020c4b7fd0cc6a94c18f3727d02f31121a224c9b"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/A64Asm.kt",
+      "size_bytes": 1765,
+      "sha256": "72b28781e5fd38b36db8e022851ae7f181611be355f78ac1b8ebe1eab3209b13"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/A64CodeGen.kt",
+      "size_bytes": 22189,
+      "sha256": "bfc7c4e6d11d6bc026a536e619b1a75b3cd121e51300fef55edefb03327f97a9"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/A64Sim.kt",
+      "size_bytes": 17233,
+      "sha256": "028b53bc03fbc871518f83d374d99de6d91132bd8de2f46e866aaacd8e4125ca"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/NativeExecutor.kt",
+      "size_bytes": 5943,
+      "sha256": "3da26f6c20a4fd5cb3b4184dbc2c7bed77952a468d32e220e13a8c49cfb6ff2f"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/NativeProgram.kt",
+      "size_bytes": 4099,
+      "sha256": "d1413a78d52c7eaddd595cc8b0a69efc6bc9b600cfaa87e3bf33d42a2117f3b7"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/arm64/NativeProgramIo.kt",
+      "size_bytes": 3607,
+      "sha256": "0f9e46a421c33f4011ef5ca51e37adf77a33c6545fe886183015a673d313cef9"
+    },
+    {
       "path": "core/src/main/kotlin/dev/console2android/core/convert/ConvertedPackage.kt",
-      "size_bytes": 10507,
-      "sha256": "6329f6b161cc5f6f9ac43d42c473cf6e4dcdb0dee69059ab9caddb38b29a7db8"
+      "size_bytes": 18350,
+      "sha256": "c6bc0a599a460fa4549e885a28fe485421069b1b50a2c6bec01ab7b0b78dabbc"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/convert/Fx1Stages.kt",
-      "size_bytes": 12353,
-      "sha256": "0855141994ee10bc3d7178597e8cafaa9ca9813774d37f5c4e57d2a8da269b08"
+      "size_bytes": 17030,
+      "sha256": "1800c8a2b99cf0a13114a72b5f591d2a988336eba103f8f3adb30bae3d042930"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/convert/GuestImage.kt",
+      "size_bytes": 9127,
+      "sha256": "3bd84b13c0f454e6bed2af4120ad8c6b2742a36f99c75d0da45c7a09bd7abc01"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/convert/PackageValidator.kt",
-      "size_bytes": 9147,
-      "sha256": "295729168ad9b656a8de12b8cf59b458a644cb820bcd095714fb841318f7f037"
+      "size_bytes": 12657,
+      "sha256": "e550e481cd2f16a3ad9d22b29888468760dd39f6c403fbe3e40b05645bad0dc8"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/convert/Pipeline.kt",
       "size_bytes": 10461,
       "sha256": "b000ff5e5b37ab731a8e899c4d7f998b1ec70a6caa7711a165d2835ac2e56844"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/convert/SourceImages.kt",
+      "size_bytes": 5884,
+      "sha256": "f31d8543a2d5520c4f7aba1a4d43a7bc2ffa57660ae73c18893ca5031baaf08b"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/diag/Diagnostics.kt",
@@ -155,33 +225,38 @@
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/fx1/Fx1.kt",
-      "size_bytes": 4640,
-      "sha256": "8cd38b783c3564bc7f00324496d94e2648020f38c000d11d20220f1658469d1b"
+      "size_bytes": 4673,
+      "sha256": "e7bd2487f1d685e4bc0161c74b7c303615846bb507da51eb2a8e7ba92f57035b"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/fx1/Fx1Samples.kt",
-      "size_bytes": 1909,
-      "sha256": "1a7bea5090b2643c10ce2c8cf568590b3510e9a84a42e4cdeccbf6ebee66fc3e"
+      "size_bytes": 3605,
+      "sha256": "3a8f84572cee1a9e25da04d9110088fbbd3f31779319237e2b499eb057476c32"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/ir/FpIr.kt",
+      "size_bytes": 5874,
+      "sha256": "9fefc9942d7ee3a7945c2762028b7154c7b7f7c3a8560327b27624bb102153de"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ir/Ir.kt",
-      "size_bytes": 2875,
-      "sha256": "23016e69bc3b8a98b521a6c3d0af940f395696e22d892aa0bd0b6cfe8346d036"
+      "size_bytes": 8504,
+      "sha256": "ea6f4816e93700349cdd6889146754e18bf10622db9e9dd34f7322f4c8206886"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ir/IrExecutor.kt",
-      "size_bytes": 6820,
-      "sha256": "347b7ad193099a84742a94b74df5ba890059d36990f4d4baabc6792830dccebf"
+      "size_bytes": 20853,
+      "sha256": "ec08bfa5d773ad2ece384a0693d727c276b5e8880efb34add45608ed037bcc20"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ir/IrText.kt",
-      "size_bytes": 8169,
-      "sha256": "0febda23ec7cd555475d2ba117a4dd4c31aa71e9c5aeed445bd45feed31bee76"
+      "size_bytes": 17957,
+      "sha256": "968c3599c94ab2750f8316daf35fe99a75e392079430cbc312082fcac038de2c"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ir/PpcTranslator.kt",
-      "size_bytes": 6992,
-      "sha256": "8d68e49eb8fcdeb04912056d19e6bf4f1ba646a774453f67ca2a6a0e1817e5f0"
+      "size_bytes": 18599,
+      "sha256": "cac75d1c6c3325aca76f3d8169f4dd797ba41246ca5bc75f1a9845567dea520b"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/job/Job.kt",
@@ -190,33 +265,58 @@
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/library/JobStore.kt",
-      "size_bytes": 6266,
-      "sha256": "0e9ad3167e1d7a3c6c3e562be499204033d97579c3396a0a48ca7907df0cc146"
+      "size_bytes": 7444,
+      "sha256": "c7ff26de3ebe023d255d362d6b9c8c1f2eeeb0e9d81f3a75dd9fbd40706db022"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/library/SourceLibrary.kt",
-      "size_bytes": 9966,
-      "sha256": "a235494e46b0e465c689639509cf528d0a96b9950ae90c218354b7fbdc9f78e1"
+      "size_bytes": 10856,
+      "sha256": "4025f945cec7b6526127edce7515cebd2c4961082eceb0fba10f0a8c95198ce1"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/pe/PeImage.kt",
+      "size_bytes": 4491,
+      "sha256": "9fc3fc2a1f0782b6345220c7dd7fea61b677a700310ebac601a1bec9ef3809cf"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/pe/PeImports.kt",
+      "size_bytes": 7259,
+      "sha256": "d3b4b00247559d23d3eebe1b81a9fb299ca6be671883eb8b68b9598a0d6696ca"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/pe/PeLoader.kt",
+      "size_bytes": 6429,
+      "sha256": "0753950b3391d63492ccd6fd47a5d8e1e2852aeced63b846afe78ee9b7745627"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/pe/PpcCoverage.kt",
+      "size_bytes": 3035,
+      "sha256": "b64621602434e91391ad9469afcde4abc29458ce342169104ae5ee1e92e4eeed"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/ppc/FpRef.kt",
+      "size_bytes": 5472,
+      "sha256": "2c9b9e7cdf6fcc04658e3dbc1a7b34d0814add3660ce0206c480e38bf1b1abe3"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ppc/GuestMachine.kt",
-      "size_bytes": 4912,
-      "sha256": "5ed08ec29e175ba0815670e28cdc1a9a4a61f44f5bb36f37cf2af2d2bebe0321"
+      "size_bytes": 9686,
+      "sha256": "485f44bf79df7703829bc7d653fb465e0c96ad3a5be44c7f1311ea5803ac59a3"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ppc/PpcAsm.kt",
-      "size_bytes": 4161,
-      "sha256": "11c8d85c7ef570e555716e55641d34ad14b9cd80680319e04212976cb8a807ab"
+      "size_bytes": 21072,
+      "sha256": "832ac621cbd7343ba9997eb2e9f393dc8b114c353b7f2bf0b8365e26dc28efe8"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ppc/PpcDecoder.kt",
-      "size_bytes": 5380,
-      "sha256": "c07b16803c330804adab16ad7e2f0f02140ad78995ff274d3fd20574460e0d75"
+      "size_bytes": 28434,
+      "sha256": "b8e4f7a5248e9049bec5ea486f2db4efff6d33009b0a6e955a8e13ed7c26d0db"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/ppc/PpcInterpreter.kt",
-      "size_bytes": 5659,
-      "sha256": "acb1762d255ab70c6cf25497c4e23cff8bf700ef885542277fb5fd8156b3937d"
+      "size_bytes": 21339,
+      "sha256": "66402c65de91d8459cca1b54d19c9cb3cb5ac6bf560267759de3297246c758ef"
     },
     {
       "path": "core/src/main/kotlin/dev/console2android/core/report/Report.kt",
@@ -234,6 +334,11 @@
       "sha256": "98f3d121adbd91f1692522a213550e0605eaa301777fc8aad21865545da7d61b"
     },
     {
+      "path": "core/src/main/kotlin/dev/console2android/core/xex/XexFormatInfo.kt",
+      "size_bytes": 5914,
+      "sha256": "468c3f3459b58e38de99c1420ddb479fb04db67902faed3d37fdf84cf9407a02"
+    },
+    {
       "path": "core/src/main/kotlin/dev/console2android/core/xex/XexHeaderProbe.kt",
       "size_bytes": 6476,
       "sha256": "9ee2238a6ebad578c1f76e4b3ff27febefdb875623e3ed5d1852f89a89c0ccb8"
@@ -244,9 +349,24 @@
       "sha256": "4e6306ed78a55cb0e69520c8ad8be1092a892cd0f60245443422302f470ea6bb"
     },
     {
+      "path": "core/src/main/kotlin/dev/console2android/core/xex/XexPayloadReport.kt",
+      "size_bytes": 5638,
+      "sha256": "ebc4bc6ca0122c90e95c3831303e640f022b649c0a2de2f564313b590a3681b5"
+    },
+    {
       "path": "core/src/main/kotlin/dev/console2android/core/xex/XexReferenceCheck.kt",
       "size_bytes": 3584,
       "sha256": "3309992fdde9c60e825ad2a610606f01e78a48af7eeae81e71b96c351ccf5698"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/xiso/ByteSource.kt",
+      "size_bytes": 2054,
+      "sha256": "397544492c6f3a58fbbe19bcc33db9da2c6aed2e9a1eb51eb660bc093c9759a5"
+    },
+    {
+      "path": "core/src/main/kotlin/dev/console2android/core/xiso/Xiso.kt",
+      "size_bytes": 10011,
+      "sha256": "a704e91353ea98fc67e700839e0c1ea0999ec46460b35fdcaa6491757e2e1b07"
     },
     {
       "path": "core/src/test/kotlin/dev/console2android/core/DiagValidationTest.kt",
@@ -259,9 +379,24 @@
       "sha256": "a754aa0b9529b84fe28837d94a9552c420648b16ea12ee8d77b472fba0d3c773"
     },
     {
+      "path": "core/src/test/kotlin/dev/console2android/core/PackageQuotaTest.kt",
+      "size_bytes": 3479,
+      "sha256": "e6ac6dee0c72a6cee9e3f0b8f23fc8a34a9b2fb3b5cdefff2d21421e49bd9de4"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/PeImportsTest.kt",
+      "size_bytes": 12545,
+      "sha256": "5e13cc862c51cb367b58275640e5a92decbd78ed9d70c2c743bac0a7cba3ed73"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/PePipelineTest.kt",
+      "size_bytes": 14885,
+      "sha256": "ef85538139cf12aee61d882455bb338785a2372b4df1466d350102a47e71ee18"
+    },
+    {
       "path": "core/src/test/kotlin/dev/console2android/core/PipelineTest.kt",
-      "size_bytes": 13568,
-      "sha256": "1ed8102210f1e72bab80d24de1c875a8405c13f4e8635e35b013b8712610e320"
+      "size_bytes": 16858,
+      "sha256": "c62f5bfaa9251781f386aa644eae1ec6acab4cc9690a74ff72ea647a68a81ba0"
     },
     {
       "path": "core/src/test/kotlin/dev/console2android/core/ReportTest.kt",
@@ -269,14 +404,39 @@
       "sha256": "910410a7e4cbb17133a047669e06f6f25b72147dd074cece7a9ebc59504bc491"
     },
     {
+      "path": "core/src/test/kotlin/dev/console2android/core/arm64/A64GoldenData.kt",
+      "size_bytes": 6647,
+      "sha256": "9b87b105882e87822dfd391e2fc79f32509f0269d894a21ecceed00dcfa7ed7f"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/arm64/A64GoldenTest.kt",
+      "size_bytes": 9149,
+      "sha256": "7c644ad6e353508087993769978aa319ad05a1c1944daf1f0e12f18c4ad52062"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/arm64/A64SimTest.kt",
+      "size_bytes": 9160,
+      "sha256": "482f354b9396877c702da7dc10fa32a4a41db5ee4ea0f262b5d5ef9460ebdf06"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/arm64/NativeCodeGenTest.kt",
+      "size_bytes": 5406,
+      "sha256": "97787bc05a1cadb6e90fc06195ad33ec8792467efa61f76a11f57003a7c0447b"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/arm64/NativePackageTest.kt",
+      "size_bytes": 9421,
+      "sha256": "cba166d465149638c2e8351857ddb0c4daac726f830bcd4ff6a3b75cbc8bcc7c"
+    },
+    {
       "path": "core/src/test/kotlin/dev/console2android/core/ir/DifferentialTest.kt",
-      "size_bytes": 9455,
-      "sha256": "69682e87405aebc3c71de49730bb8a9522f3d040903997f886157111d8d70c75"
+      "size_bytes": 40439,
+      "sha256": "3c95ba5d4afcf827af118b61be11f9eaea4f3ab7d41eb030d6a66ecc096ae04e"
     },
     {
       "path": "core/src/test/kotlin/dev/console2android/core/ir/IrTextTest.kt",
-      "size_bytes": 3755,
-      "sha256": "813679a97238340237ccfaf691567cca9f1e8e7330d0b4fc2ae3a07ceb16cf05"
+      "size_bytes": 8261,
+      "sha256": "680f6a68988aea00cec7f01054daf0505b3b89f4a6a22b8469bc3da7fac0e240"
     },
     {
       "path": "core/src/test/kotlin/dev/console2android/core/library/JobStoreTest.kt",
@@ -289,9 +449,59 @@
       "sha256": "09751d5908cb11cebee4a47040ed7e6b4d5fec1bda48ef4713f1a0c6bb340893"
     },
     {
+      "path": "core/src/test/kotlin/dev/console2android/core/pe/PeAndPayloadTest.kt",
+      "size_bytes": 7133,
+      "sha256": "66b574c479c01c33e4f6f9ff8b1c535719d575c83d265f5fc2b239a962ea48e7"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/pe/PeLoaderTest.kt",
+      "size_bytes": 10825,
+      "sha256": "d96d37fc5671411359001633171350496e757439390bad6a90cafb5df9617a06"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/GuestMemoryEdgeTest.kt",
+      "size_bytes": 2226,
+      "sha256": "c293867c6546e93b83a4bdd4f8356cf2a779a4793658b9a893110c864b6305bf"
+    },
+    {
       "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcInterpreterTest.kt",
-      "size_bytes": 13114,
-      "sha256": "4d4ac337a7ecf088554b6162564f4a5f750fac53e7e945a1373f6377920539cd"
+      "size_bytes": 17507,
+      "sha256": "39de6ce031cf8944410767b18b1c0ecc3dd24eeab4968812cba428fd1bc14a35"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa2Test.kt",
+      "size_bytes": 7717,
+      "sha256": "d7da17e28f37eead5be8007b87ea81de4b80c00531fc6c89de245309c6f9e836"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa3Test.kt",
+      "size_bytes": 11228,
+      "sha256": "7139519cf76a80617e8a59def1d97951a9871a2b2ee8ba1583ed4cf4c273b910"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa4Test.kt",
+      "size_bytes": 7745,
+      "sha256": "6aabdeaa92432b7a51909044a12cd519c7a57f3301cb6dc943c5153e89959a51"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa5Test.kt",
+      "size_bytes": 8532,
+      "sha256": "93afa67f7027aa3b4569c394eb67a8c8bbeb879accb4cac531ef741f4c780882"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa6Test.kt",
+      "size_bytes": 12931,
+      "sha256": "efa18377671335a0b23d5dc4b7d22781c4d8ddb71c64679709ca2f3771bc80e0"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa7Test.kt",
+      "size_bytes": 6965,
+      "sha256": "9a014395477711ace7e1e8660f463d11c1957f2da15c7bbd23968a6515bba346"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa8Test.kt",
+      "size_bytes": 4419,
+      "sha256": "f5210c0382a518c792f6fb079a347d969f329b6049e41c7840cdefee5df5652b"
     },
     {
       "path": "core/src/test/kotlin/dev/console2android/core/xex/XexAnalysisTest.kt",
@@ -299,9 +509,19 @@
       "sha256": "eeef99b9cbf5b9091515587dcf40f27f287a7cc38d55526c0fbc0c91cffd1a86"
     },
     {
+      "path": "core/src/test/kotlin/dev/console2android/core/xex/XexFormatInfoTest.kt",
+      "size_bytes": 4818,
+      "sha256": "06dbd8fd40d955bbb30d9cdaa813820d35235a7677cfab9af275e30f3866def3"
+    },
+    {
       "path": "core/src/test/kotlin/dev/console2android/core/xex/XexIdentifiersTest.kt",
       "size_bytes": 5620,
       "sha256": "8788d3bc3a38a223944c58cf13c4517954e82bd5894c948e0456ea564a9093a5"
+    },
+    {
+      "path": "core/src/test/kotlin/dev/console2android/core/xiso/XisoTest.kt",
+      "size_bytes": 10528,
+      "sha256": "445e9073391fa4e20e8093c015e09dfa91272b5bf853833d41958873dca851cc"
     },
     {
       "path": "docs/DIAGNOSTICS_AND_REPORTS.md",
@@ -310,8 +530,8 @@
     },
     {
       "path": "docs/FX1_PIPELINE.md",
-      "size_bytes": 3576,
-      "sha256": "ad4fba693467177b15364dbb288cb007f75d57e915beb5aa85629681c074d4f7"
+      "size_bytes": 8322,
+      "sha256": "ab481b0e56d8bfa764c6154fd162021d6023ef246c4e6d91d145725de85c29cb"
     },
     {
       "path": "docs/GRAPHICS_INPUT_UI.md",
@@ -325,8 +545,18 @@
     },
     {
       "path": "docs/LIBRARY_AND_JOBS.md",
-      "size_bytes": 1932,
-      "sha256": "4b008330411914e891466ad88e298115b3ccc721049f67fe93685885f5224dd2"
+      "size_bytes": 4205,
+      "sha256": "2e44aeb5d72429ae29abbef97fef429ee061150df32da6303afd2826135f238d"
+    },
+    {
+      "path": "docs/NATIVE_BACKEND.md",
+      "size_bytes": 8146,
+      "sha256": "81c72f193633a911048e1153df431fcd7ac45b8fd251252076c50638c499769a"
+    },
+    {
+      "path": "docs/PE_PIPELINE.md",
+      "size_bytes": 4857,
+      "sha256": "349b445f692bc4347fa1bb77eb7566fccf38cbe0e0c6af37bd4ed1e0cf4e1cba"
     },
     {
       "path": "docs/PHASE0_DEPENDENCY_AUDIT.md",
@@ -349,6 +579,11 @@
       "sha256": "7c291bcc35bff32c28f8b32ff045daabf7838b6c5c5b7cd212e3dd1698806a66"
     },
     {
+      "path": "docs/XISO.md",
+      "size_bytes": 1965,
+      "sha256": "5dbcda9586807737a2a524dbdc2cb1ea4fae04cd158110d5c5e9189e6b9efc74"
+    },
+    {
       "path": "docs/dependencies.json",
       "size_bytes": 2741,
       "sha256": "458da02b86eddab127d1dfd75e2539cc4459a2592af943d471fe69d4baa82f59"
@@ -369,9 +604,19 @@
       "sha256": "3d91f0932da99885c41e9dc4e85c9f9a2d3bfef4f0ad87473014dc0827a94884"
     },
     {
+      "path": "tools/gen_a64_golden.py",
+      "size_bytes": 1570,
+      "sha256": "8cb2ef03ea40462cb77210295cf84c46d36373d217268c5193c68dde64703bd3"
+    },
+    {
+      "path": "tools/native_host_test.cpp",
+      "size_bytes": 8023,
+      "sha256": "166de23e488eac320d7b60c9681358d4289da60ed8a0e8ab5c829759f33efbc6"
+    },
+    {
       "path": "tools/preflight.py",
-      "size_bytes": 8824,
-      "sha256": "7b4a17918063f111af960b7016fad0541f428459bbd86cbe65078240834bb2a1"
+      "size_bytes": 13809,
+      "sha256": "2d388fd9e5f89e3d533105c010372208b975d11e5f329f6ebb3b5c5a957b8758"
     },
     {
       "path": "tools/update_manifest.py",

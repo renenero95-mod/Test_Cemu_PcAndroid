@@ -3,6 +3,7 @@ package dev.console2android.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,14 @@ import dev.console2android.core.convert.PackageRuntime
 import dev.console2android.core.convert.PackageStore
 import dev.console2android.core.diag.BoundedEventLog
 import dev.console2android.core.fx1.Fx1Samples
+import dev.console2android.core.xex.XexFormatInfo
+import dev.console2android.core.xex.XexPayloadReport
+import dev.console2android.core.xiso.ByteSource
+import dev.console2android.core.xiso.ChannelByteSource
+import dev.console2android.core.xiso.Xiso
+import dev.console2android.core.xiso.XisoFile
+import dev.console2android.core.xiso.XisoInfo
+import dev.console2android.core.xiso.XisoResult
 import dev.console2android.core.job.ConversionJob
 import dev.console2android.core.job.ConversionMode
 import dev.console2android.core.library.ImportError
@@ -71,6 +81,7 @@ import dev.console2android.core.xex.XexReferenceCheck
 import dev.console2android.core.xex.describe
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.util.UUID
 import kotlin.concurrent.thread
 
@@ -86,7 +97,15 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Result of the last static source-file analysis (read-only: hashing + header probe, nothing is executed). */
-private sealed interface AnalysisUi {
+private sealed interface DiscUi {
+    data object Idle : DiscUi
+    data object Working : DiscUi
+    data class Message(val text: String) : DiscUi
+    /** [entry] is null when the image is read directly from the document provider (not copied). */
+    data class Found(val name: String, val info: XisoInfo, val entry: LibraryEntry?) : DiscUi
+}
+
+sealed interface AnalysisUi {
     data object Idle : AnalysisUi
     data object Running : AnalysisUi
     data class Done(val facts: SourceFacts, val probe: XexProbeResult) : AnalysisUi
@@ -110,6 +129,38 @@ private class AppState(
     var analysis by mutableStateOf<AnalysisUi>(AnalysisUi.Idle)
     var converted by mutableStateOf(visiblePackages())
     var runningJobId by mutableStateOf<String?>(null)
+    var mode by mutableStateOf(ConversionMode.STRICT)
+    var disc by mutableStateOf<DiscUi>(DiscUi.Idle)
+    var xexDetails by mutableStateOf<Map<String, String>>(emptyMap())
+    var storageText by mutableStateOf<String?>(null)
+
+    private companion object { const val PACKAGE_QUOTA_BYTES = 2048L * 1024 * 1024 }
+
+    fun refreshStorage() {
+        thread(name = "storage-usage") {
+            val mib = 1024L * 1024
+            storageText = try {
+                "Library ${entries.sumOf { it.sizeBytes } / mib} MiB · converted packages ${packages.totalBytes() / mib} MiB (quota ${PACKAGE_QUOTA_BYTES / mib} MiB, least recently used removed first) · job files ${jobStore.workBytes() / mib} MiB"
+            } catch (e: Exception) { null }
+        }
+    }
+
+    /** Converted packages are a cache: a new job rebuilds them from the library. Not allowed while a job runs. */
+    fun clearPackages() {
+        if (runningJobId != null) return
+        val n = packages.clear()
+        converted = visiblePackages(); runOutput = null
+        jobMessage = "Removed $n converted package(s)."
+        refreshStorage()
+    }
+
+    fun clearJobFiles() {
+        if (runningJobId != null) return
+        val freed = jobStore.clearFinishedWork()
+        reportText = null
+        jobMessage = "Freed ${freed / 1024} KiB of finished-job files."
+        refreshStorage()
+    }
     var jobMessage by mutableStateOf<String?>(null)
     var reportText by mutableStateOf<String?>(null)
     var runOutput by mutableStateOf<String?>(null)
@@ -155,8 +206,8 @@ private class AppState(
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
                 val stream = resolver.openInputStream(uri)
                 if (stream == null) "Could not open the selected file."
-                else when (val r = stream.use { library.importSource(it, name, cancelled = { cancelImport }) }) {
-                    is ImportResult.Added -> "Added ${r.entry.displayName} (${r.entry.sizeBytes} bytes, ${r.entry.kind})."
+                else when (val r = stream.use { library.importSource(it, name, cancelled = { cancelImport }, onProgress = { b -> libraryMessage = "Importing… ${b / (1024 * 1024)} MiB copied" }) }) {
+                    is ImportResult.Added -> "Added ${r.entry.displayName} (${r.entry.sizeBytes / (1024 * 1024)} MiB, ${r.entry.kind})."
                     is ImportResult.AlreadyPresent -> "Already in the library: ${r.entry.displayName}."
                     is ImportResult.Failed -> when (r.error) {
                         ImportError.EMPTY -> "The file is empty."
@@ -176,17 +227,116 @@ private class AppState(
 
     fun cancelLibraryImport() { cancelImport = true }
 
+    private class DirectDisc(val pfd: ParcelFileDescriptor, val source: ByteSource) {
+        fun close() { runCatching { source.close() }; runCatching { pfd.close() } }
+    }
+    private var direct: DirectDisc? = null
+
+    /**
+     * Opens a disc image straight from the document provider (random access, nothing is copied) and shows its structure.
+     * Extracting a file from it copies only that file into the library.
+     */
+    fun openDiscDirect(context: Context, uri: Uri) {
+        if (disc is DiscUi.Working) return
+        disc = DiscUi.Working
+        val resolver = context.applicationContext.contentResolver
+        thread(name = "disc-open") {
+            direct?.close(); direct = null
+            disc = try {
+                val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "disc image"
+                val pfd = resolver.openFileDescriptor(uri, "r")
+                if (pfd == null) DiscUi.Message("Could not open the selected file.")
+                else {
+                    val src = ChannelByteSource(FileInputStream(pfd.fileDescriptor).channel)
+                    val d = DirectDisc(pfd, src)
+                    when (val r = Xiso.inspect(src)) {
+                        is XisoResult.Success -> { direct = d; DiscUi.Found(name, r.info, null) }
+                        is XisoResult.NotXiso -> { d.close(); DiscUi.Message("Not an Xbox disc image: ${r.reason}") }
+                        is XisoResult.Malformed -> { d.close(); DiscUi.Message("Disc image problem: ${r.reason} If this provider does not allow random access, add the file to the library and use Inspect disc.") }
+                    }
+                }
+            } catch (e: Exception) {
+                DiscUi.Message("Could not read the image (${e.javaClass.simpleName}).")
+            }
+        }
+    }
+
+    /** Reads a few documented XEX2 header fields (entry point, base, encryption/compression flags). Information only. */
+    fun showXexDetails(entry: LibraryEntry) {
+        thread(name = "xex-details") {
+            val text = try {
+                val f = library.sourceFile(entry.sha256)
+                val head = f?.let { XexFormatInfo.read(it) }?.describe() ?: "Header not readable as XEX2 (XEX1 layout is not parsed)."
+                // static, read-only look at an unencrypted/uncompressed payload (nothing is read for encrypted/compressed ones)
+                if (f != null && XexFormatInfo.read(f) != null) head + "\n" + XexPayloadReport.describe(f) else head
+            } catch (e: Exception) {
+                "Could not read the header (${e.javaClass.simpleName})."
+            }
+            xexDetails = xexDetails + (entry.sha256 to text)
+        }
+    }
+
+    /** Read-only inspection of the disc image's file-system metadata (volume descriptor + directory tree). Nothing is executed. */
+    fun inspectDisc(entry: LibraryEntry) {
+        if (disc is DiscUi.Working) return
+        disc = DiscUi.Working
+        thread(name = "disc-inspect") {
+            disc = try {
+                val f = library.sourceFile(entry.sha256)
+                when (val r = if (f == null) null else Xiso.inspect(f)) {
+                    null -> DiscUi.Message("The stored file is missing.")
+                    is XisoResult.Success -> DiscUi.Found(entry.displayName, r.info, entry)
+                    is XisoResult.NotXiso -> DiscUi.Message("Not an Xbox disc image: ${r.reason}")
+                    is XisoResult.Malformed -> DiscUi.Message("Disc image structure problem: ${r.reason}")
+                }
+            } catch (e: Exception) {
+                DiscUi.Message("Inspection failed (${e.javaClass.simpleName}).")
+            }
+        }
+    }
+
+    /** Copies one file out of the disc image into the library as its own source (plain byte copy; no decryption or modification). */
+    fun extractFromDisc(found: DiscUi.Found, file: XisoFile) {
+        if (importing) return
+        val image = found.entry?.let { library.sourceFile(it.sha256) }
+        val dd = direct
+        if (image == null && (found.entry != null || dd == null)) { libraryMessage = "The disc image is no longer available; open it again."; return }
+        importing = true; cancelImport = false
+        thread(name = "disc-extract") {
+            libraryMessage = try {
+                val stream = if (image != null) Xiso.open(image, found.info, file) else Xiso.open(checkNotNull(dd).source, found.info, file)
+                stream.use { input ->
+                    when (val r = library.importSource(input, file.path.substringAfterLast('/'), maxBytes = 512L * 1024 * 1024, cancelled = { cancelImport })) {
+                        is ImportResult.Added -> "Extracted ${file.path} (${r.entry.sizeBytes} bytes) into the library as ${r.entry.kind}."
+                        is ImportResult.AlreadyPresent -> "${file.path} is already in the library."
+                        is ImportResult.Failed -> "Could not extract ${file.path} (${r.error})."
+                    }
+                }
+            } catch (e: Exception) {
+                "Could not extract ${file.path} (${e.javaClass.simpleName})."
+            }
+            entries = library.list()
+            importing = false
+        }
+    }
+
     /** Adds the built-in synthetic C2A-FX1 fixture (our own test container, not game content) to the library. */
     fun addSample() {
         if (importing) return
         importing = true
         thread(name = "library-sample") {
             libraryMessage = try {
-                when (val r = library.importSource(ByteArrayInputStream(Fx1Samples.sumAndDouble()), Fx1Samples.SUM_AND_DOUBLE_NAME)) {
-                    is ImportResult.Added -> "Added the sample fixture (${r.entry.sizeBytes} bytes)."
-                    is ImportResult.AlreadyPresent -> "The sample fixture is already in the library."
-                    is ImportResult.Failed -> "Could not add the sample (${r.error})."
-                }
+                val results = listOf(
+                    Fx1Samples.SUM_AND_DOUBLE_NAME to Fx1Samples.sumAndDouble(),
+                    Fx1Samples.CHECKSUM_NAME to Fx1Samples.checksum(),
+                ).map { (name, bytes) -> library.importSource(ByteArrayInputStream(bytes), name) }
+                val failed = results.filterIsInstance<ImportResult.Failed>()
+                val added = results.count { it is ImportResult.Added }
+                if (failed.isNotEmpty()) "Could not add the samples (${failed.first().error})."
+                else if (added == 0) "The sample fixtures are already in the library."
+                else "Added $added sample fixture(s)."
+
             } catch (e: Exception) {
                 "Could not add the sample (${e.javaClass.simpleName})."
             }
@@ -212,8 +362,10 @@ private class AppState(
             jobMessage = try {
                 val o = JobRunner(library, packages, jobStore, deviceInfo()).run(job, { cancelRun }, { pauseRun })
                 reportText = null
+                // converted packages are a rebuildable cache: keep within the quota, never evicting the package this job just produced
+                val evicted = try { o.packageId?.let { packages.markUsed(it, System.currentTimeMillis()) }; packages.enforceQuota(PACKAGE_QUOTA_BYTES, setOfNotNull(o.packageId)).size } catch (e: Exception) { 0 }
                 val problem = o.events.firstOrNull { it.event.severity >= dev.console2android.core.diag.Severity.ERROR }?.event?.message
-                "Job ${o.job.id.take(8)}: ${o.job.state}" + (o.validation?.let { " · status ${it.status}" } ?: "") + (problem?.let { " · $it" } ?: "")
+                "Job ${o.job.id.take(8)}: ${o.job.state}" + (o.validation?.let { " · status ${it.status}" } ?: "") + (if (evicted > 0) " · $evicted older package(s) removed (quota ${PACKAGE_QUOTA_BYTES / (1024 * 1024)} MiB)" else "") + (problem?.let { " · $it" } ?: "")
             } catch (e: Exception) {
                 "Job failed unexpectedly (${e.javaClass.simpleName})."
             }
@@ -230,24 +382,56 @@ private class AppState(
         reportText = if (f.isFile) f.readText(Charsets.UTF_8) else "No report yet for this job."
     }
 
-    /** Executes a converted package in the IR runtime (sandboxed interpreter; no native code, no file or network access). */
-    fun runPackage(pkg: ConvertedPackage) {
+    /**
+     * Executes a converted package. IR = sandboxed IR interpreter (default); ARM64_SIM = the package's generated ARM64 code in the JVM AArch64 simulator;
+     * ARM64_DEVICE = the same code executed natively through libc2a_native.so (only in builds made with -Pc2a.native=true), checked against the reference interpreter.
+     * No path has file or network access.
+     */
+    fun runPackage(pkg: ConvertedPackage, engine: RunEngine = RunEngine.IR) {
         thread(name = "package-run") {
+            try { packages.markUsed(pkg.id, System.currentTimeMillis()) } catch (e: Exception) { /* only affects eviction order */ }
             runOutput = try {
                 when (val l = PackageRuntime.load(pkg)) {
                     is PackageRuntime.LoadResult.Failed -> l.reason
-                    is PackageRuntime.LoadResult.Ok -> {
-                        val r = PackageRuntime.run(l.loaded)
-                        "Stop: ${r.run.stop}" + (r.run.exitCode?.let { " (exit code $it)" } ?: "") +
-                            "\nSteps: ${r.run.steps} (${r.fallbackSteps} via interpreter fallback)" +
-                            "\nGuest output: ${r.run.output.joinToString(", ").ifEmpty { "none" }}" +
-                            (r.run.detail?.let { "\nDetail: $it" } ?: "")
-                    }
+                    is PackageRuntime.LoadResult.Ok -> runLoaded(l.loaded, engine)
                 }
             } catch (e: Exception) {
-                "Run failed (${e.javaClass.simpleName})."
+                "Run failed (${e.javaClass.simpleName}: ${e.message})."
             }
         }
+    }
+
+    private fun runLoaded(loaded: PackageRuntime.Loaded, engine: RunEngine): String {
+        if (engine == RunEngine.IR) {
+            val r = PackageRuntime.run(loaded)
+            return "Engine: IR runtime" +
+                "\nStop: ${r.run.stop}" + (r.run.exitCode?.let { " (exit code $it)" } ?: "") +
+                "\nSteps: ${r.run.steps} (${r.fallbackSteps} via interpreter fallback)" +
+                "\nGuest output: ${r.run.output.joinToString(", ").ifEmpty { "none" }}" +
+                (r.run.detail?.let { "\nDetail: $it" } ?: "")
+        }
+        val np = loaded.native ?: return "This package has no generated ARM64 code (converted by an older version): convert it again."
+        var backend: JniNativeBackend? = null
+        try {
+            val nat = if (engine == RunEngine.ARM64_DEVICE) {
+                PackageRuntime.runNative(loaded, backend = { p, m ->
+                    JniNativeBackend.create(p, m).getOrElse { throw BackendUnavailable(it.message ?: "unknown") }.also { b -> backend = b }
+                })
+            } else PackageRuntime.runNative(loaded)
+            nat ?: return "No native result."
+            val head = if (engine == RunEngine.ARM64_DEVICE) "Engine: generated ARM64 code executed natively on this device (libc2a_native.so)"
+            else "Engine: generated ARM64 code in the JVM AArch64 simulator (not executed on ARM64 hardware)"
+            val verdict = if (engine == RunEngine.ARM64_DEVICE) {
+                if (PackageRuntime.runReference(loaded) == nat.run) "\nCheck vs reference interpreter: IDENTICAL (registers, memory, output, exit)" else "\nCheck vs reference interpreter: DIFFERENT — native result must not be trusted"
+            } else ""
+            return head + verdict +
+                "\nStop: ${nat.run.stop}" + (nat.run.exitCode?.let { " (exit code $it)" } ?: "") +
+                "\nSteps: ${nat.run.steps} (${nat.nativeSteps} as native code in ${nat.nativeCalls} segment calls, ${nat.fallbackSteps} via interpreter fallback; ${np.coverage.nativeSteps}/${np.coverage.totalSteps} program steps compilable)" +
+                "\nGuest output: ${nat.run.output.joinToString(", ").ifEmpty { "none" }}" +
+                (nat.run.detail?.let { "\nDetail: $it" } ?: "")
+        } catch (e: BackendUnavailable) {
+            return "Native ARM64 backend unavailable: ${e.message}\nBuild the APK with -Pc2a.native=true (see docs/NATIVE_BACKEND.md); the IR runtime keeps working."
+        } finally { backend?.close() }
     }
 
     fun removePackage(pkg: ConvertedPackage) {
@@ -271,7 +455,7 @@ private class AppState(
 
     /** Queues a job; start it from the Jobs tab. XEX reference fingerprints are attached as metadata only. */
     fun createJob(entry: LibraryEntry) {
-        val job = JobFactory.create(entry, ConversionMode.STRICT, ids)
+        val job = JobFactory.create(entry, mode, ids)
         try {
             jobStore.save(job)
             libraryMessage = "Job ${job.id.take(8)} queued for ${entry.displayName}."
@@ -317,6 +501,10 @@ private class AppState(
 }
 
 /** The five product areas of the single APK (see master plan, section 14). */
+enum class RunEngine { IR, ARM64_SIM, ARM64_DEVICE }
+
+private class BackendUnavailable(message: String) : RuntimeException(message)
+
 private enum class Section(val title: String, val short: String) {
     LIBRARY("Library", "L"),
     JOBS("Jobs", "J"),
@@ -342,7 +530,7 @@ private fun C2AApp() {
                         selected = i == selected,
                         onClick = { selected = i },
                         icon = { Text(s.short) },
-                        label = { Text(s.title) },
+                        label = { Text(s.title, maxLines = 1, softWrap = false, fontSize = 11.sp) },
                     )
                 }
             }
@@ -361,7 +549,7 @@ private fun C2AApp() {
                 Section.JOBS -> JobsScreen(state)
                 Section.CONVERTED -> ConvertedScreen(state)
                 Section.DIAGNOSTICS -> DiagnosticsScreen(state)
-                Section.SETTINGS -> SettingsScreen()
+                Section.SETTINGS -> SettingsScreen(state)
             }
         }
     }
@@ -383,6 +571,9 @@ private fun LibraryScreen(state: AppState) {
     }
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) state.addToLibrary(context, uri)
+    }
+    val pickDisc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) state.openDiscDirect(context, uri)
     }
     val pickSource = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) state.analyze(context, uri)
@@ -419,6 +610,18 @@ private fun LibraryScreen(state: AppState) {
     }
     state.importMessage?.let { Card(Modifier.fillMaxWidth()) { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) } }
 
+    Text("Conversion mode for new jobs", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConversionMode.entries.forEach { m ->
+            Button(onClick = { state.mode = m }, enabled = state.mode != m) { Text(m.name) }
+        }
+    }
+    Text(
+        "Selected: ${state.mode.name}. STRICT rejects any unsupported or unverified path; BALANCED accepts them and reports them; " +
+            "EXPERIMENTAL is never reported as Stable.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
     Text("Source library", style = MaterialTheme.typography.titleMedium)
     Text(
         "Files are copied once into private app storage, identified by SHA-256 and kept read-only. Nothing is executed.",
@@ -429,19 +632,46 @@ private fun LibraryScreen(state: AppState) {
         Button(onClick = { state.cancelLibraryImport() }, enabled = state.importing) { Text("Cancel import") }
         Button(onClick = { state.addSample() }, enabled = !state.importing) { Text("Add sample") }
     }
+    Button(onClick = { pickDisc.launch(arrayOf("*/*")) }, enabled = state.disc !is DiscUi.Working) { Text("Open disc image (no copy)…") }
     state.libraryMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     if (state.entries.isEmpty()) Text("The library is empty.", style = MaterialTheme.typography.bodySmall)
+    else Text("Library: ${state.entries.size} file(s), ${state.entries.sumOf { it.sizeBytes } / (1024 * 1024)} MiB in app storage.", style = MaterialTheme.typography.bodySmall)
     state.entries.forEach { e ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(e.displayName, style = MaterialTheme.typography.titleSmall)
                 Text("${e.sizeBytes} bytes · ${e.kind} · SHA-256 ${e.sha256.take(16)}…", style = MaterialTheme.typography.bodySmall)
                 Text(e.probeNote, style = MaterialTheme.typography.bodySmall)
+                state.xexDetails[e.sha256]?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { state.createJob(e) }, enabled = e.kind == SourceKind.C2AFX1) { Text("Create job") }
+                    Button(onClick = { state.createJob(e) }, enabled = e.kind == SourceKind.C2AFX1 || e.kind == SourceKind.PE || e.kind == SourceKind.XEX2) { Text("Create job") }
                     Button(onClick = { state.verifyEntry(e) }) { Text("Verify") }
+                    if (e.kind == SourceKind.XEX2 || e.kind == SourceKind.XEX1) Button(onClick = { state.showXexDetails(e) }) { Text("XEX details") }
+                    if (e.kind == SourceKind.UNKNOWN) Button(onClick = { state.inspectDisc(e) }, enabled = state.disc !is DiscUi.Working) { Text("Inspect disc") }
                     Button(onClick = { state.removeEntry(e) }) { Text("Remove") }
                 }
+            }
+        }
+    }
+
+    when (val d = state.disc) {
+        DiscUi.Idle -> {}
+        DiscUi.Working -> Text("Reading the disc image structure…", style = MaterialTheme.typography.bodySmall)
+        is DiscUi.Message -> Card(Modifier.fillMaxWidth()) { Text(d.text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
+        is DiscUi.Found -> Card(Modifier.fillMaxWidth()) {
+            val i = d.info
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Xbox disc image (XDVDFS) · ${d.name}" + (if (d.entry == null) " · read directly, not copied" else ""), style = MaterialTheme.typography.titleSmall)
+                Text("Partition offset 0x${i.partitionOffset.toString(16)} · ${i.fileCount} files in ${i.directoryCount} folders · ${i.totalFileBytes} bytes" + (if (i.truncated) " (partial: safety limit reached)" else ""), style = MaterialTheme.typography.bodySmall)
+                i.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (i.xexFiles.isEmpty()) Text("No .xex executable found.", style = MaterialTheme.typography.bodySmall)
+                i.xexFiles.take(8).forEach { f ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${f.path} · ${f.size} bytes", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { state.extractFromDisc(d, f) }, enabled = !state.importing) { Text("Extract") }
+                    }
+                }
+                Text("Extraction is a plain byte copy into the library; nothing is decrypted, modified or executed.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -507,8 +737,10 @@ private fun JobsScreen(state: AppState) {
                     )
                 }
                 val running = state.runningJobId == j.id
+                val sourceMissing = state.entries.none { it.sha256 == j.sourceSha256 }
+                if (sourceMissing && !j.state.isTerminal) Text("The source was removed from the library: this job cannot run.", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { state.runJob(j) }, enabled = !j.state.isTerminal && state.runningJobId == null) {
+                    Button(onClick = { state.runJob(j) }, enabled = !j.state.isTerminal && state.runningJobId == null && !sourceMissing) {
                         Text(if (j.state.isSuspended) "Resume" else "Run")
                     }
                     Button(onClick = { state.pauseRunningJob() }, enabled = running) { Text("Pause") }
@@ -532,7 +764,8 @@ private fun ConvertedScreen(state: AppState) {
     Title("Converted games")
     NotImplemented(
         "Only packages whose independent validation did not fail appear here, separate from source games. " +
-            "Packages run in the IR runtime: there is no graphics, audio or input yet, so only the sample fixture is meaningful.",
+            "Packages carry generated ARM64 code for the steps that can be compiled. 'Run ARM64 (device)' needs the native library (APK built with -Pc2a.native=true: ${if (NativeBridge.available) "present" else "not present: ${NativeBridge.loadError ?: "n/a"}"}); " +
+            "the default Run uses the IR runtime. There is no graphics, audio or input yet, so only the sample fixture is meaningful.",
     )
     if (state.converted.isEmpty()) Text("No converted packages.", style = MaterialTheme.typography.bodySmall)
     state.converted.forEach { p ->
@@ -541,10 +774,12 @@ private fun ConvertedScreen(state: AppState) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Package ${p.id.take(12)}… · ${p.mode}", style = MaterialTheme.typography.titleSmall)
                 Text("Status ${st["status"] ?: "?"} · validator ${st["fcv"] ?: "?"} · ${p.manifest["instructions"] ?: "?"} instructions · unsupported ${st["unsupported"] ?: "?"}", style = MaterialTheme.typography.bodySmall)
-                Text("Source SHA-256 ${p.sourceSha256.take(16)}… · ${p.manifest["translator"]}", style = MaterialTheme.typography.bodySmall)
+                Text("Source SHA-256 ${p.sourceSha256.take(16)}… · ${p.manifest["translator"]} · ARM64 steps ${p.manifest["nativeSteps"] ?: "none"}", style = MaterialTheme.typography.bodySmall)
                 Text("Scope: the status reflects the implemented checks on the synthetic fixture only; it makes no claim about game compatibility.", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { state.runPackage(p) }) { Text("Run") }
+                    if (p.hasNative) Button(onClick = { state.runPackage(p, RunEngine.ARM64_SIM) }) { Text("Run ARM64 (sim)") }
+                    if (p.hasNative) Button(onClick = { state.runPackage(p, RunEngine.ARM64_DEVICE) }) { Text("Run ARM64 (device)") }
                     Button(onClick = { state.removePackage(p) }) { Text("Remove") }
                 }
             }
@@ -610,7 +845,7 @@ private fun DiagnosticsScreen(state: AppState) {
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(state: AppState) {
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val version = remember {
@@ -620,7 +855,18 @@ private fun SettingsScreen() {
     NotImplemented("Performance, graphics, controls and runtime settings are not implemented yet.")
     Text("App version: $version")
     Text("Device ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
-    Text("Default conversion mode: ${ConversionMode.STRICT.name}", style = MaterialTheme.typography.bodyMedium)
+    Text("Conversion mode for new jobs: ${state.mode.name} (change it in the Library tab)", style = MaterialTheme.typography.bodyMedium)
+    Text("Storage", style = MaterialTheme.typography.titleMedium)
+    LaunchedEffect(Unit) { state.refreshStorage() }
+    Text(state.storageText ?: "Computing…", style = MaterialTheme.typography.bodySmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { state.clearPackages() }, enabled = state.runningJobId == null) { Text("Clear converted packages") }
+        Button(onClick = { state.clearJobFiles() }, enabled = state.runningJobId == null) { Text("Clear finished-job files") }
+    }
+    Text(
+        "Source files are never removed here (use Remove in the Library). Converted packages can be rebuilt from the library at any time.",
+        style = MaterialTheme.typography.bodySmall,
+    )
     Text(
         "Modes: STRICT (no unverified paths), BALANCED (tested fallbacks allowed), EXPERIMENTAL (never reported as Stable).",
         style = MaterialTheme.typography.bodySmall,

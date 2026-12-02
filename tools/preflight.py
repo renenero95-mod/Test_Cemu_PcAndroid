@@ -55,6 +55,52 @@ REQUIRED = [
     "core/src/test/kotlin/dev/console2android/core/ir/IrTextTest.kt",
     "core/src/test/kotlin/dev/console2android/core/PipelineTest.kt",
     "docs/FX1_PIPELINE.md",
+    "docs/XISO.md",
+    "core/src/main/kotlin/dev/console2android/core/xex/XexFormatInfo.kt",
+    "core/src/main/kotlin/dev/console2android/core/xex/XexPayloadReport.kt",
+    "core/src/main/kotlin/dev/console2android/core/pe/PeImage.kt",
+    "core/src/main/kotlin/dev/console2android/core/pe/PpcCoverage.kt",
+    "core/src/test/kotlin/dev/console2android/core/pe/PeAndPayloadTest.kt",
+    "core/src/test/kotlin/dev/console2android/core/xex/XexFormatInfoTest.kt",
+    "core/src/main/kotlin/dev/console2android/core/xiso/Xiso.kt",
+    "core/src/main/kotlin/dev/console2android/core/xiso/ByteSource.kt",
+    "core/src/test/kotlin/dev/console2android/core/xiso/XisoTest.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa2Test.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa3Test.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa4Test.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa5Test.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa6Test.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa7Test.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/PpcIsa8Test.kt",
+    "core/src/main/kotlin/dev/console2android/core/pe/PeLoader.kt",
+    "core/src/test/kotlin/dev/console2android/core/pe/PeLoaderTest.kt",
+    "core/src/main/kotlin/dev/console2android/core/ppc/FpRef.kt",
+    "core/src/main/kotlin/dev/console2android/core/ir/FpIr.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/A64.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/A64Asm.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/A64Sim.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/A64CodeGen.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/NativeProgram.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/NativeProgramIo.kt",
+    "core/src/main/kotlin/dev/console2android/core/arm64/NativeExecutor.kt",
+    "core/src/test/kotlin/dev/console2android/core/arm64/A64GoldenTest.kt",
+    "core/src/test/kotlin/dev/console2android/core/arm64/A64GoldenData.kt",
+    "core/src/test/kotlin/dev/console2android/core/arm64/A64SimTest.kt",
+    "core/src/test/kotlin/dev/console2android/core/arm64/NativeCodeGenTest.kt",
+    "core/src/test/kotlin/dev/console2android/core/arm64/NativePackageTest.kt",
+    "tools/gen_a64_golden.py",
+    "docs/NATIVE_BACKEND.md",
+    "docs/PE_PIPELINE.md",
+    "core/src/main/kotlin/dev/console2android/core/convert/GuestImage.kt",
+    "core/src/main/kotlin/dev/console2android/core/convert/SourceImages.kt",
+    "core/src/test/kotlin/dev/console2android/core/PePipelineTest.kt",
+    "core/src/main/kotlin/dev/console2android/core/pe/PeImports.kt",
+    "core/src/test/kotlin/dev/console2android/core/PeImportsTest.kt",
+    "core/src/test/kotlin/dev/console2android/core/PackageQuotaTest.kt",
+    "app/src/main/cpp/c2a_runtime.h", "app/src/main/cpp/c2a_runtime.cpp", "app/src/main/cpp/c2a_jni.cpp", "app/src/main/cpp/CMakeLists.txt",
+    "tools/native_host_test.cpp",
+    "app/src/main/kotlin/dev/console2android/app/NativeBridge.kt",
+    "core/src/test/kotlin/dev/console2android/core/ppc/GuestMemoryEdgeTest.kt",
 ]
 PROGRESS_SECTIONS = ["## Completed", "## Remaining", "## Blockers and decisions", "## Verification status"]
 FORBIDDEN_EXT = {".xex", ".xbe", ".iso", ".stfs", ".keystore", ".jks", ".p12", ".pem", ".apk", ".aab"}
@@ -74,7 +120,31 @@ def err(msg):
     errors.append(msg)
 
 
+def check_native_layout():
+    """The C++ runtime's state-block layout and fault codes must equal NativeLayout.kt / FaultKind (a mismatch would corrupt guest state silently)."""
+    h = open(os.path.join(ROOT, "app/src/main/cpp/c2a_runtime.h"), encoding="utf-8").read()
+    kt = open(os.path.join(ROOT, "core/src/main/kotlin/dev/console2android/core/arm64/NativeProgram.kt"), encoding="utf-8").read()
+    names = {"kGpr": "GPR", "kLr": "LR", "kCtr": "CTR", "kCr": "CR", "kCa": "CA", "kResvAddr": "RESV_ADDR", "kResvValid": "RESV_VALID", "kNextPc": "NEXT_PC",
+             "kFaultKind": "FAULT_KIND", "kFaultAddr": "FAULT_ADDR", "kFaultStep": "FAULT_STEP", "kStateSize": "SIZE",
+             "kHelperLoad": "HELPER_LOAD", "kHelperStore": "HELPER_STORE", "kHelperCount": "HELPER_COUNT"}
+    for cpp, ktn in names.items():
+        a = re.search(r"constexpr int %s = (\d+);" % cpp, h)
+        b = re.search(r"const val %s = (\d+)" % ktn, kt)
+        if not a or not b or a.group(1) != b.group(1):
+            err(f"native layout mismatch: {cpp} (C++) vs NativeLayout.{ktn} (Kotlin)")
+    gm = open(os.path.join(ROOT, "core/src/main/kotlin/dev/console2android/core/ppc/GuestMachine.kt"), encoding="utf-8").read()
+    kinds = re.search(r"enum class FaultKind \{(.*?)\}", gm, re.S).group(1)
+    kinds = [k for k in re.findall(r"\b([A-Z][A-Z_0-9]+)\b", re.sub(r"/\*\*.*?\*/", "", kinds, flags=re.S))]
+    cpp_kinds = re.findall(r"\bk([A-Z][A-Za-z]+) = (\d+)", h[h.index("enum FaultCode"):])
+    cpp_kinds = [(n, int(v)) for n, v in cpp_kinds if n != "NoFault"]
+    want = [(k.replace("_", "").lower(), i + 1) for i, k in enumerate(kinds)]
+    got = [(n.lower(), v) for n, v in cpp_kinds]
+    if want != got:
+        err(f"native fault-code mismatch: FaultKind {want} vs C++ {got}")
+
+
 def main():
+    check_native_layout()
     for rel in REQUIRED:
         p = os.path.join(ROOT, rel)
         if not os.path.isfile(p) or os.path.getsize(p) == 0:
