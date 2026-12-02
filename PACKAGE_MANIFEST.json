@@ -91,7 +91,7 @@
     {
       "path": ".github/workflows/android-ci.yml",
       "size_bytes": 6272,
-      "sha256": "56b562e990db0d2885c2346e43386f09a062a0adf8b288fce1e5f9c3fc89e2f4"
+      "sha256": "de64f2b67a250955d6b7bc751bfe76546b9b2baf5bb5fc62466006f98edf659b"
     },
     {
       "path": "app/build.gradle.kts",
